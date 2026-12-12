@@ -101,6 +101,7 @@ static ngx_uint_t  ngx_http_proxy_auth_netstorage_sign_name_hash;
 
 
 static ngx_command_t  ngx_http_proxy_auth_netstorage_commands[] = {
+
     { ngx_string("proxy_auth_netstorage"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
 #if (NGX_EXPR)
@@ -434,15 +435,16 @@ ngx_http_proxy_auth_netstorage_sign(ngx_http_request_t *r,
                     &ngx_http_proxy_auth_netstorage_action_value);
 
     /* HMAC */
-    HMAC(EVP_sha256(), key->data, key->len, buf, p - buf, md, &md_len);
-
-    sign_hmac_bin.len = md_len;
-    sign_hmac_bin.data = ngx_palloc(r->pool, sign_hmac_bin.len);
-    if (sign_hmac_bin.data == NULL) {
+    if (HMAC(EVP_sha256(), key->data, key->len,
+             buf, p - buf, md, &md_len) == NULL
+        || md_len != SHA256_DIGEST_LENGTH)
+    {
+        ngx_ssl_error(NGX_LOG_ERR, r->connection->log, 0, "HMAC() failed");
         return NGX_ERROR;
     }
 
-    ngx_memcpy(sign_hmac_bin.data, &md, md_len);
+    sign_hmac_bin.len = md_len;
+    sign_hmac_bin.data = md;
 
     /* X-Akamai-Acs-Auth-Sign */
     sign_value->len = ngx_base64_encoded_length(sign_hmac_bin.len);
